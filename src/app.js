@@ -1,17 +1,28 @@
-//src-app.js
-
 import pkg from 'whatsapp-web.js'
 import qrcode from 'qrcode-terminal'
 import QRCode from 'qrcode'
 import { readFileSync, existsSync, writeFileSync } from 'fs'
-import { horarioDisponibleConIntervalo, agendarCita, cancelarCita, guardarPedido, guardarContacto, todosLosContactos } from './database.js'
+import { horarioDisponibleConIntervalo, agendarCita, cancelarCita, guardarContacto, todosLosContactos } from './database.js'
 import { guardarEstado } from './estado.js'
 import { verificarLicencia } from './licencias.js'
+import { manejarPedido, iniciarPedido, hayPedidoActivo } from './pedidos.js'
 
 const { Client, LocalAuth, Location } = pkg
 
+// Un error inesperado de WhatsApp se registra, pero no apaga el bot
+process.on('unhandledRejection', (e) => {
+    console.log('Aviso (error controlado):', e && e.message ? e.message : e)
+})
+
 function getConfig() {
     return JSON.parse(readFileSync('./config.json', 'utf-8'))
+}
+
+// Un producto se ofrece si esta disponible y, cuando tiene stock definido, si queda al menos uno
+function hayExistencia(p) {
+    if (!p.disponible) return false
+    if (p.stock !== undefined && p.stock !== null && p.stock !== '' && Number(p.stock) <= 0) return false
+    return true
 }
 
 function getLicencia() {
@@ -93,14 +104,9 @@ function esHoraValida(texto) {
 async function procesarOpcion(item, msg, sesion, config, numero) {
     switch (item.tipo) {
         case 'catalogo': {
-            const disponibles = config.catalogo.filter(p => p.disponible)
-            const noDisponibles = config.catalogo.filter(p => !p.disponible)
+            const disponibles = config.catalogo.filter(hayExistencia)
             let respuesta = 'Nuestro catalogo:\n\n'
-            disponibles.forEach(p => { respuesta += ' ' + p.nombre + ' - $' + p.precio + '\n' })
-            if (noDisponibles.length > 0) {
-                respuesta += '\nSin existencia:\n'
-                noDisponibles.forEach(p => { respuesta += ' ' + p.nombre + '\n' })
-            }
+            disponibles.forEach(p => { respuesta += ' ' + p.nombre + (p.precio > 0 ? ' - $' + p.precio : '') + '\n' })
             respuesta += '\nPara hacer un pedido escribe el nombre del producto o escribe *pedido*.'
             await msg.reply(respuesta)
             break
@@ -126,15 +132,10 @@ async function procesarOpcion(item, msg, sesion, config, numero) {
         case 'asesor':
             await msg.reply('En un momento un asesor te atendera.\nTambien puedes llamarnos al: ' + config.telefonoAsesor)
             break
-        case 'pedido': {
-            sesion.paso = 'pedido_producto'
-            const disponibles = config.catalogo.filter(p => p.disponible)
-            let respuesta = 'Que producto deseas pedir?\n\n'
-            disponibles.forEach(p => { respuesta += '- ' + p.nombre + ' ($' + p.precio + ')\n' })
-            respuesta += '\nEscribe el nombre del producto.'
-            await msg.reply(respuesta)
+        case 'pedido':
+            // Flujo de pedidos nuevo (sucursales, envio, pagos) - ver src/pedidos.js
+            await iniciarPedido(msg)
             break
-        }
         default:
             await msg.reply(item.respuesta || 'En breve te atendemos.')
     }
@@ -215,13 +216,17 @@ function iniciarEventos(c) {
         if (msg.from === 'status@broadcast') return
         if (msg.type === 'e2e_notification') return
         if (msg.type === 'notification_template') return
-        if (!msg.body || msg.body.trim() === '') return
+
+        // Durante un pedido activo tambien se aceptan ubicaciones e imagenes (comprobante) sin texto
+        const sinTexto = !msg.body || msg.body.trim() === ''
+        const ubicacionOImagen = msg.type === 'location' || msg.hasMedia
+        if (sinTexto && !(hayPedidoActivo(msg) && ubicacionOImagen)) return
 
         const config = getConfig()
-        const texto = msg.body.trim()
+        const texto = (msg.body || '').trim()
         const textoMin = texto.toLowerCase()
         const numero = msg.from
-        console.log('Mensaje de ' + numero + ': ' + texto)
+        console.log('Mensaje de ' + numero + ': ' + texto.slice(0, 100))
 
         guardarContacto(numero, null)
 
@@ -238,6 +243,9 @@ function iniciarEventos(c) {
             }
             return
         }
+
+        // Pedido en curso (sucursales, envio, pagos): lo maneja src/pedidos.js
+        if (await manejarPedido(c, msg)) return
 
         if (textoMin === 'cancelar') {
             sesion.paso = null
@@ -310,41 +318,6 @@ function iniciarEventos(c) {
             return
         }
 
-        if (sesion.paso === 'pedido_producto') {
-            const encontrado = config.catalogo.find(p => p.nombre.toLowerCase().includes(textoMin))
-            if (encontrado) {
-                if (encontrado.disponible) {
-                    sesion.productoElegido = encontrado
-                    sesion.paso = 'pedido_confirmar'
-                    await msg.reply('Encontramos: *' + encontrado.nombre + '* por $' + encontrado.precio + '\n\nConfirmas tu pedido?\nEscribe *si* para confirmar o *no* para cancelar.')
-                } else {
-                    await msg.reply('Lo sentimos, *' + encontrado.nombre + '* no esta disponible.\n\nEscribe *catalogo* para ver productos disponibles.')
-                    sesion.paso = null
-                }
-            } else {
-                await msg.reply('No encontramos ese producto. Escribe el nombre exacto o *catalogo* para verlos.')
-            }
-            return
-        }
-
-        if (sesion.paso === 'pedido_confirmar') {
-            if (textoMin !== 'si' && textoMin !== 'no') {
-                await msg.reply('Por favor escribe *si* para confirmar o *no* para cancelar.')
-                return
-            }
-            if (textoMin === 'si') {
-                const id = guardarPedido(numero, null, sesion.productoElegido.nombre, sesion.productoElegido.precio)
-                sesion.paso = null
-                sesion.ultimaRespuesta = {}
-                await msg.reply('Pedido confirmado!\n\n- Producto: ' + sesion.productoElegido.nombre + '\n- Precio: $' + sesion.productoElegido.precio + '\n- Folio: #' + id + '\n\nUn asesor te contactara para coordinar la entrega.')
-            } else {
-                sesion.paso = null
-                sesion.ultimaRespuesta = {}
-                await msg.reply('Pedido cancelado. Escribe *catalogo* para ver nuestros productos.')
-            }
-            return
-        }
-
         if (['hola', 'buenas', 'buenos dias', 'buenas tardes', 'buenas noches', 'hi', 'inicio', 'menu'].some(p => textoMin.includes(p))) {
             sesion.ultimaRespuesta = {}
             registrarRespuesta(sesion, 'menu')
@@ -364,17 +337,13 @@ function iniciarEventos(c) {
             return
         }
 
-        const productoDetectado = config.catalogo.find(p => textoMin.includes(p.nombre.toLowerCase()))
+        // Si el cliente escribe el nombre de un producto, arranca el pedido
+        const productoDetectado = config.catalogo.find(p => hayExistencia(p) && p.nombre && textoMin.includes(p.nombre.toLowerCase()))
         if (productoDetectado) {
             if (puedeResponder(sesion, 'producto_' + productoDetectado.id)) {
                 registrarRespuesta(sesion, 'producto_' + productoDetectado.id)
-                if (productoDetectado.disponible) {
-                    sesion.paso = 'pedido_confirmar'
-                    sesion.productoElegido = productoDetectado
-                    await msg.reply('Vimos que te interesa *' + productoDetectado.nombre + '* por $' + productoDetectado.precio + '\n\nConfirmas tu pedido?\nEscribe *si* para confirmar o *no* para cancelar.')
-                } else {
-                    await msg.reply('Lo sentimos, *' + productoDetectado.nombre + '* no esta disponible.\n\nEscribe *catalogo* para ver productos disponibles.')
-                }
+                await msg.reply('Vimos que te interesa *' + productoDetectado.nombre + '*' + (productoDetectado.precio > 0 ? ' por $' + productoDetectado.precio : '') + '\n\nVamos a tomar tu pedido:')
+                await iniciarPedido(msg)
             }
             return
         }
@@ -382,12 +351,7 @@ function iniciarEventos(c) {
         if (textoMin === 'pedido' || textoMin.includes('quiero pedir') || textoMin.includes('hacer pedido')) {
             if (puedeResponder(sesion, 'pedido')) {
                 registrarRespuesta(sesion, 'pedido')
-                sesion.paso = 'pedido_producto'
-                const disponibles = config.catalogo.filter(p => p.disponible)
-                let respuesta = 'Que producto deseas pedir?\n\n'
-                disponibles.forEach(p => { respuesta += '- ' + p.nombre + ' ($' + p.precio + ')\n' })
-                respuesta += '\nEscribe el nombre del producto.'
-                await msg.reply(respuesta)
+                await iniciarPedido(msg)
             }
             return
         }
@@ -401,10 +365,13 @@ function iniciarEventos(c) {
 
 // arrancarBot sin verificacion de licencia - vincula primero el QR
 async function arrancarBot() {
+    try {
+        if (existsSync('./bot_comando.json')) writeFileSync('./bot_comando.json', JSON.stringify({ pendiente: false }), 'utf-8')
+    } catch (e) {}
     guardarEstado({ conectado: false, qr: null, numero: null, licencia: { valida: true } })
     client = crearCliente()
     iniciarEventos(client)
-    client.initialize()
+    client.initialize().catch(e => console.log('Error iniciando WhatsApp:', e.message))
 }
 
 arrancarBot()
@@ -422,7 +389,7 @@ setInterval(async () => {
             try { await client.destroy() } catch (e) {}
             client = crearCliente()
             iniciarEventos(client)
-            client.initialize()
+            client.initialize().catch(e => console.log('Error iniciando WhatsApp:', e.message))
         }
 
         if (cmd.accion === 'desvincular') {
@@ -434,7 +401,7 @@ setInterval(async () => {
             guardarEstado({ conectado: false, qr: null, numero: null })
             client = crearCliente()
             iniciarEventos(client)
-            client.initialize()
+            client.initialize().catch(e => console.log('Error iniciando WhatsApp:', e.message))
         }
     } catch (e) {
         console.log('Error procesando comando:', e.message)

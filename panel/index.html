@@ -28,6 +28,9 @@
         .btn-rojo { background: #ff4444; color: white; border: none; padding: 10px 20px; border-radius: 8px; font-size: 14px; font-weight: bold; cursor: pointer; }
         .btn-azul { background: #007bff; color: white; border: none; padding: 10px 20px; border-radius: 8px; font-size: 14px; font-weight: bold; cursor: pointer; }
         .btn-naranja { background: #ff8c00; color: white; border: none; padding: 8px 15px; border-radius: 6px; font-size: 13px; font-weight: bold; cursor: pointer; }
+        .toast { position: fixed; top: 20px; left: 50%; transform: translateX(-50%); padding: 14px 24px; border-radius: 8px; font-weight: bold; font-size: 15px; z-index: 9999; box-shadow: 0 4px 14px rgba(0,0,0,0.25); max-width: 90%; text-align: center; }
+        .toast.ok { background: #25D366; color: white; }
+        .toast.error { background: #ff4444; color: white; }
         .alerta { padding: 12px; border-radius: 6px; margin-bottom: 15px; display: none; text-align: center; font-weight: bold; }
         .alerta.ok { background: #d4edda; color: #155724; }
         .alerta.error { background: #f8d7da; color: #721c24; }
@@ -84,6 +87,7 @@
         <div class="tab" onclick="cambiarTab('contactos', this)">Contactos</div>
         <div class="tab" onclick="cambiarTab('licencia', this)">Licencia</div>
         <div class="tab" onclick="cambiarTab('whatsapp', this)">WhatsApp</div>
+        <div class="tab" onclick="cambiarTab('seguridad', this)">Seguridad</div>
         <div class="tab" onclick="cambiarTab('config', this)">Configuracion</div>
     </div>
 
@@ -205,6 +209,29 @@
         </div>
     </div>
 
+    <!-- SEGURIDAD -->
+    <div class="seccion" id="tab-seguridad">
+        <div class="container">
+            <div class="card">
+                <h2>Acceso al panel</h2>
+                <div id="estado-seguridad" style="margin-bottom:20px"></div>
+                <div class="disponible" style="margin-bottom:5px">
+                    <input type="checkbox" id="seg-activo">
+                    <label style="margin:0">Pedir contrasena para entrar al panel (usuario: admin)</label>
+                </div>
+                <p class="hint">Recomendado. Si la desactivas, cualquier persona conectada a tu misma red WiFi podra abrir este panel, ver los datos de tus clientes y cambiar tus tarifas.</p>
+                <div id="seg-actual-bloque">
+                    <label>Contrasena actual</label>
+                    <input type="password" id="seg-actual" autocomplete="off">
+                </div>
+                <label>Nueva contrasena (dejala vacia si no quieres cambiarla)</label>
+                <input type="password" id="seg-nueva" placeholder="Minimo 6 caracteres" autocomplete="new-password">
+                <button class="btn-guardar" onclick="guardarSeguridad()">Guardar seguridad</button>
+                <div class="alerta" id="alerta-seguridad" style="margin-top:15px"></div>
+            </div>
+        </div>
+    </div>
+
     <!-- CONFIGURACION -->
     <div class="seccion" id="tab-config">
         <div class="container">
@@ -280,9 +307,58 @@
             </div>
             <div class="card">
                 <h2>Catalogo de productos</h2>
-                <p class="hint">Agrega los productos o servicios que ofreces.</p>
+                <p class="hint">Agrega los productos o servicios que ofreces. En "Cantidad en stock" escribe cuantas unidades tienes: el bot las descuenta con cada pedido y deja de ofrecer el producto al llegar a 0. Dejalo vacio si no quieres controlar la cantidad.</p>
                 <div id="productos"></div>
                 <button class="btn-agregar" onclick="agregarProducto()">+ Agregar producto</button>
+            </div>
+            <div class="card">
+                <h2>Pedidos y envios</h2>
+                <p class="hint">Estos datos los usa el bot al tomar pedidos. Se aplican al instante, sin reiniciar.</p>
+                <div class="alerta" id="alerta-pedidos-config"></div>
+
+                <h3 style="font-size:15px;color:#555;margin:10px 0 12px">Datos basicos</h3>
+                <label>WhatsApp que recibe los avisos de pedidos (opcional)</label>
+                <p class="hint">Con codigo de pais, sin + ni espacios (Mexico: 52 y 10 digitos). Si lo dejas vacio, el aviso se manda al telefono del asesor y, si tampoco hay, al propio numero del bot.</p>
+                <input type="text" id="p-numeroDueno" placeholder="524491234567">
+                <label>Ubicacion de tu negocio: latitud (opcional)</label>
+                <p class="hint">Solo hace falta si haces entregas a domicilio. Sin ella, el bot toma pedidos para llevar y para comer en el local. En Google Maps: clic derecho sobre tu negocio y toca los numeros para copiarlos.</p>
+                <input type="number" step="any" id="p-lat" placeholder="21.8818">
+                <label>Ubicacion de tu negocio: longitud (opcional)</label>
+                <input type="number" step="any" id="p-lng" placeholder="-102.2916">
+
+                <label>Ciudad (ayuda a encontrar direcciones escritas)</label>
+                <input type="text" id="p-ciudadBusqueda" placeholder="Aguascalientes, Mexico">
+
+                <div id="bloque-modo" style="display:none">
+                <label>Tarifas de envio, consumo minimo y tiempos</label>
+                <p class="hint">Iguales: las mismas tarifas en todas las sucursales. Diferentes: cada sucursal tiene las suyas (si dejas un campo vacio en una sucursal, usa el valor de las tarifas generales).</p>
+                <select id="p-modoTarifas" onchange="aplicarModoTarifas()">
+                    <option value="igual">Iguales para todas las sucursales</option>
+                    <option value="diferente">Diferentes en cada sucursal</option>
+                </select>
+                </div>
+
+                <div id="tarifas-generales">
+                    <h3 style="font-size:15px;color:#555;margin:10px 0 12px">Tarifas generales</h3>
+                    <div id="tarifas-generales-campos"></div>
+                </div>
+
+                <h3 style="font-size:15px;color:#555;margin:10px 0 12px">Datos de transferencia</h3>
+                <label>Banco</label>
+                <input type="text" id="p-banco" placeholder="BBVA">
+                <label>Titular</label>
+                <input type="text" id="p-titular" placeholder="Tu Nombre">
+                <label>CLABE</label>
+                <input type="text" id="p-clabe" placeholder="000000000000000000">
+                <label>Link de pago (opcional)</label>
+                <input type="text" id="p-link" placeholder="https://...">
+
+                <h3 style="font-size:15px;color:#555;margin:10px 0 12px">Sucursales adicionales (opcional)</h3>
+                <p class="hint">Solo si tienes mas de una sucursal. Si no agregas ninguna, el bot usa los datos de tu negocio (nombre, direccion, horario y ubicacion de arriba). Con varias, para entregas elige la mas cercana al cliente que este abierta y dentro de su zona de reparto, y el aviso llega al WhatsApp de esa sucursal.</p>
+                <div id="sucursales"></div>
+                <button class="btn-agregar" onclick="agregarSucursal()">+ Agregar sucursal</button>
+
+                <button class="btn-guardar" onclick="guardarPedidosConfig()">Guardar pedidos y envios</button>
             </div>
             <button class="btn-guardar" onclick="guardar()">Guardar cambios</button>
         </div>
@@ -309,6 +385,7 @@
                 intervalEstado = setInterval(cargarEstadoBot, 3000)
             }
             if (tab === 'config') cargarConfig()
+            if (tab === 'seguridad') cargarSeguridad()
         }
 
         async function cargarLicencia() {
@@ -419,6 +496,13 @@
             cargarContactos()
         }
 
+        // SQLite guarda la hora en UTC; aqui se convierte a la hora de tu computadora
+        function fechaLocal(s) {
+            if (!s) return ''
+            const d = new Date(String(s).replace(' ', 'T') + 'Z')
+            return isNaN(d) ? s : d.toLocaleString('es-MX', { dateStyle: 'short', timeStyle: 'short' })
+        }
+
         async function cargarInicio() {
             const [citas, pedidos] = await Promise.all([
                 fetch('/api/citas').then(r => r.json()),
@@ -436,7 +520,7 @@
                 : citasHoy.map(c => `<tr><td>#${c.id}</td><td>${c.nombre}</td><td>${c.servicio}</td><td>${c.hora}</td><td><span class="badge ${c.estado}">${c.estado}</span></td></tr>`).join('')
             document.getElementById('pedidos-pendientes').innerHTML = pedidosPendientes.length === 0
                 ? '<tr><td colspan="5" style="text-align:center;color:#888">No hay pedidos pendientes</td></tr>'
-                : pedidosPendientes.map(p => `<tr><td>#${p.id}</td><td>${p.producto}</td><td>$${p.precio}</td><td>${p.creado_en}</td><td class="acciones"><button class="btn-entregado" onclick="cambiarEstadoPedido(${p.id}, 'entregado')">Entregado</button><button class="btn-cancelar" onclick="cambiarEstadoPedido(${p.id}, 'cancelado')">Cancelar</button></td></tr>`).join('')
+                : pedidosPendientes.map(p => `<tr><td>#${p.id}</td><td>${p.producto}</td><td>$${p.precio}</td><td>${fechaLocal(p.creado_en)}</td><td class="acciones"><button class="btn-entregado" onclick="cambiarEstadoPedido(${p.id}, 'entregado')">Entregado</button><button class="btn-cancelar" onclick="cambiarEstadoPedido(${p.id}, 'cancelado')">Cancelar</button></td></tr>`).join('')
         }
 
         async function cargarCitas() {
@@ -456,7 +540,7 @@
             const pedidos = await fetch('/api/pedidos').then(r => r.json())
             document.getElementById('tabla-pedidos').innerHTML = pedidos.length === 0
                 ? '<tr><td colspan="6" style="text-align:center;color:#888">No hay pedidos registrados</td></tr>'
-                : pedidos.map(p => `<tr><td>#${p.id}</td><td>${p.producto}</td><td>$${p.precio}</td><td><span class="badge ${p.estado}">${p.estado}</span></td><td>${p.creado_en}</td><td class="acciones">${p.estado === 'recibido' ? `<button class="btn-entregado" onclick="cambiarEstadoPedido(${p.id}, 'entregado')">Entregado</button><button class="btn-cancelar" onclick="cambiarEstadoPedido(${p.id}, 'cancelado')">Cancelar</button>` : '-'}</td></tr>`).join('')
+                : pedidos.map(p => `<tr><td>#${p.id}</td><td>${p.producto}</td><td>$${p.precio}</td><td><span class="badge ${p.estado}">${p.estado}</span></td><td>${fechaLocal(p.creado_en)}</td><td class="acciones">${p.estado === 'recibido' ? `<button class="btn-entregado" onclick="cambiarEstadoPedido(${p.id}, 'entregado')">Entregado</button><button class="btn-cancelar" onclick="cambiarEstadoPedido(${p.id}, 'cancelado')">Cancelar</button>` : '-'}</td></tr>`).join('')
         }
 
         async function cargarContactos() {
@@ -530,6 +614,7 @@
             const contenedor = document.getElementById('productos')
             contenedor.innerHTML = ''
             if (config.catalogo) config.catalogo.forEach((p, i) => agregarProducto(p, i))
+            cargarPedidosConfig()
         }
 
         function agregarOpcionMenu(item = {}, i = Date.now()) {
@@ -577,12 +662,15 @@
             const div = document.createElement('div')
             div.className = 'producto'
             div.id = 'prod-' + i
+            div.dataset.uid = p.uid || ('p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6))
             div.innerHTML = `
                 <button class="btn-eliminar" onclick="eliminarProducto('prod-${i}')">Eliminar</button>
                 <label>Nombre</label>
                 <input type="text" placeholder="Ej: Consulta general" value="${p.nombre || ''}" data-campo="nombre">
                 <label>Precio</label>
                 <input type="number" placeholder="Ej: 150" value="${p.precio || ''}" data-campo="precio">
+                <label>Cantidad en stock (opcional)</label>
+                <input type="number" min="0" placeholder="Vacio = sin control de stock" value="${p.stock ?? ''}" data-campo="stock" oninput="this.dataset.editado='1'">
                 <div class="disponible">
                     <input type="checkbox" ${p.disponible !== false ? 'checked' : ''} data-campo="disponible">
                     <label style="margin:0">Disponible</label>
@@ -593,12 +681,19 @@
         function eliminarProducto(id) { document.getElementById(id).remove() }
 
         function obtenerProductos() {
-            return Array.from(document.querySelectorAll('#productos .producto')).map((div, i) => ({
-                id: i + 1,
-                nombre: div.querySelector('[data-campo="nombre"]').value,
-                precio: parseFloat(div.querySelector('[data-campo="precio"]').value) || 0,
-                disponible: div.querySelector('[data-campo="disponible"]').checked
-            }))
+            return Array.from(document.querySelectorAll('#productos .producto')).map((div, i) => {
+                const campoStock = div.querySelector('[data-campo="stock"]')
+                const valorStock = campoStock.value.trim()
+                return {
+                    id: i + 1,
+                    uid: div.dataset.uid,
+                    nombre: div.querySelector('[data-campo="nombre"]').value,
+                    precio: parseFloat(div.querySelector('[data-campo="precio"]').value) || 0,
+                    disponible: div.querySelector('[data-campo="disponible"]').checked,
+                    stock: valorStock === '' ? null : Math.max(0, parseInt(valorStock) || 0),
+                    stockEditado: campoStock.dataset.editado === '1'
+                }
+            })
         }
 
         async function guardar() {
@@ -619,6 +714,9 @@
                 menuPersonalizado: obtenerMenu(),
                 catalogo: obtenerProductos()
             }
+            // No pisar lo que se guarda desde la tarjeta "Pedidos y envios"
+            delete nuevo.pedidos
+            delete nuevo.ubicacion
             const res = await fetch('/api/config', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
@@ -628,13 +726,217 @@
             mostrarAlerta('alerta', data.ok, data.mensaje)
         }
 
+        const TARIFA_CAMPOS = [
+            ['envioBase', 'Envio: costo base ($)', 20],
+            ['envioPorKm', 'Envio: costo por cada km ($)', 6],
+            ['radioMaxKm', 'Distancia maxima de entrega (km)', 8],
+            ['consumoMinimo', 'Consumo minimo para entrega a domicilio ($)', 120],
+            ['tiempoLlevar', 'Tiempo estimado: para llevar (min)', 15],
+            ['tiempoAqui', 'Tiempo estimado: comer en el local (min)', 20],
+            ['tiempoDomicilioBase', 'Tiempo estimado: entrega a domicilio, base (min)', 30],
+            ['tiempoPorKm', 'Minutos extra por cada km de entrega', 3]
+        ]
+
+        function esc(v) {
+            return String(v ?? '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')
+        }
+
+        function eliminarSucursal(id) {
+            document.getElementById(id).remove()
+            aplicarModoTarifas()
+        }
+
+        function aplicarModoTarifas() {
+            const hay = document.querySelectorAll('#sucursales .producto').length > 0
+            document.getElementById('bloque-modo').style.display = hay ? '' : 'none'
+            const diferente = hay && document.getElementById('p-modoTarifas').value === 'diferente'
+            document.getElementById('tarifas-generales').style.display = diferente ? 'none' : ''
+            document.querySelectorAll('#sucursales .tarifas-suc').forEach(d => d.style.display = diferente ? '' : 'none')
+        }
+
+        function agregarSucursal(su = {}, i = Date.now() + Math.floor(Math.random() * 1000)) {
+            const campos = TARIFA_CAMPOS.map(([k, etiqueta, def]) => `
+                <label>${etiqueta}</label>
+                <input type="number" step="any" data-tarifa="${k}" value="${esc(su[k])}" placeholder="Vacio = usar tarifa general">`).join('')
+            const div = document.createElement('div')
+            div.className = 'producto'
+            div.id = 'suc-' + i
+            div.innerHTML = `
+                <button class="btn-eliminar" onclick="eliminarSucursal('suc-${i}')">Eliminar</button>
+                <label>Nombre de la sucursal</label>
+                <input type="text" data-campo="nombre" value="${esc(su.nombre)}" placeholder="Ej: Sucursal Centro">
+                <label>Direccion</label>
+                <input type="text" data-campo="direccion" value="${esc(su.direccion)}" placeholder="Ej: Av. Principal #123, Col. Centro">
+                <label>Latitud</label>
+                <p class="hint">En Google Maps: clic derecho sobre la sucursal y toca los numeros para copiarlos.</p>
+                <input type="number" step="any" data-campo="lat" value="${esc(su.lat)}" placeholder="21.8818">
+                <label>Longitud</label>
+                <input type="number" step="any" data-campo="lng" value="${esc(su.lng)}" placeholder="-102.2916">
+                <label>WhatsApp que recibe los pedidos de esta sucursal</label>
+                <p class="hint">Con codigo de pais, sin + ni espacios. Mexico: 52 y los 10 digitos. Ej: 524491234567</p>
+                <input type="text" data-campo="whatsapp" value="${esc(su.whatsapp)}" placeholder="524491234567">
+                <label>Hora de apertura (24 hrs, opcional)</label>
+                <input type="number" min="0" max="23" data-campo="horaApertura" value="${esc(su.horaApertura)}" placeholder="Vacio = usar el horario general del negocio">
+                <label>Hora de cierre (24 hrs, opcional)</label>
+                <input type="number" min="0" max="24" data-campo="horaCierre" value="${esc(su.horaCierre)}" placeholder="Vacio = usar el horario general del negocio">
+                <div class="disponible">
+                    <input type="checkbox" data-campo="activa" ${su.activa !== false ? 'checked' : ''}>
+                    <label style="margin:0">Sucursal activa</label>
+                </div>
+                <div class="tarifas-suc" style="display:none;margin-top:10px;padding-top:10px;border-top:1px dashed #ddd">
+                    <p class="hint"><strong>Tarifas propias de esta sucursal.</strong> Deja vacio lo que quieras que use la tarifa general.</p>
+                    ${campos}
+                </div>`
+            document.getElementById('sucursales').appendChild(div)
+            aplicarModoTarifas()
+        }
+
+        function obtenerSucursales() {
+            return Array.from(document.querySelectorAll('#sucursales .producto')).map((div, i) => {
+                const g = (c) => div.querySelector(`[data-campo="${c}"]`)
+                const su = {
+                    id: i + 1,
+                    nombre: g('nombre').value.trim(),
+                    direccion: g('direccion').value.trim(),
+                    lat: parseFloat(g('lat').value),
+                    lng: parseFloat(g('lng').value),
+                    whatsapp: g('whatsapp').value.replace(/\D/g, ''),
+                    activa: g('activa').checked
+                }
+                const ap = g('horaApertura').value.trim()
+                const ci = g('horaCierre').value.trim()
+                if (ap !== '') su.horaApertura = parseInt(ap)
+                if (ci !== '') su.horaCierre = parseInt(ci)
+                div.querySelectorAll('[data-tarifa]').forEach(inp => {
+                    const v = inp.value.trim()
+                    if (v !== '' && !isNaN(parseFloat(v))) su[inp.dataset.tarifa] = parseFloat(v)
+                })
+                return su
+            })
+        }
+
+        function cargarPedidosConfig() {
+            const p = config.pedidos || {}
+            const t = p.transferencia || {}
+            document.getElementById('p-ciudadBusqueda').value = p.ciudadBusqueda || 'Aguascalientes, Mexico'
+            document.getElementById('p-numeroDueno').value = p.numeroDueno || ''
+            document.getElementById('p-lat').value = config.ubicacion?.lat ?? ''
+            document.getElementById('p-lng').value = config.ubicacion?.lng ?? ''
+            document.getElementById('p-modoTarifas').value = p.modoTarifas || 'igual'
+            document.getElementById('tarifas-generales-campos').innerHTML = TARIFA_CAMPOS.map(([k, etiqueta, def]) => `
+                <label>${etiqueta}</label>
+                <input type="number" step="any" id="p-${k}" value="${esc(p[k] ?? def)}">`).join('')
+            document.getElementById('p-banco').value = t.banco || ''
+            document.getElementById('p-titular').value = t.titular || ''
+            document.getElementById('p-clabe').value = t.clabe || ''
+            document.getElementById('p-link').value = t.link || ''
+
+            const cont = document.getElementById('sucursales')
+            cont.innerHTML = ''
+            ;(p.sucursales || []).forEach((su, i) => agregarSucursal(su, i))
+            aplicarModoTarifas()
+        }
+
+        async function guardarPedidosConfig() {
+            const datos = {
+                ciudadBusqueda: document.getElementById('p-ciudadBusqueda').value.trim(),
+                modoTarifas: document.getElementById('p-modoTarifas').value,
+                transferencia: {
+                    banco: document.getElementById('p-banco').value.trim(),
+                    titular: document.getElementById('p-titular').value.trim(),
+                    clabe: document.getElementById('p-clabe').value.trim(),
+                    link: document.getElementById('p-link').value.trim()
+                }
+            }
+            TARIFA_CAMPOS.forEach(([k, , def]) => {
+                const v = parseFloat(document.getElementById('p-' + k).value)
+                datos[k] = isNaN(v) ? def : v
+            })
+            const sucursales = obtenerSucursales()
+            for (const [i, su] of sucursales.entries()) {
+                if (!su.nombre) { alert('La sucursal ' + (i + 1) + ' necesita nombre'); return }
+                if (isNaN(su.lat) || isNaN(su.lng)) { alert('Escribe la latitud y longitud de "' + su.nombre + '"'); return }
+                if (!su.whatsapp) { alert('Escribe el WhatsApp que recibe los pedidos de "' + su.nombre + '"'); return }
+            }
+            datos.sucursales = sucursales
+            datos.numeroDueno = document.getElementById('p-numeroDueno').value.replace(/\D/g, '')
+
+            const latTxt = document.getElementById('p-lat').value.trim()
+            const lngTxt = document.getElementById('p-lng').value.trim()
+            let ubicacion = null
+            if (latTxt !== '' || lngTxt !== '') {
+                const la = parseFloat(latTxt), lo = parseFloat(lngTxt)
+                if (isNaN(la) || isNaN(lo)) { alert('Escribe la latitud y la longitud completas, o deja las dos vacias'); return }
+                ubicacion = { lat: la, lng: lo }
+            }
+
+            const r = await fetch('/api/pedidos-config', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(datos)
+            }).then(r => r.json())
+            const r2 = await fetch('/api/config', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ubicacion })
+            }).then(r => r.json())
+
+            if (r.ok && r2.ok) {
+                config.pedidos = { ...(config.pedidos || {}), ...datos }
+                config.ubicacion = ubicacion
+            }
+            mostrarAlerta('alerta-pedidos-config', r.ok && r2.ok, r.ok && r2.ok ? 'Pedidos y envios guardados' : 'Error al guardar')
+        }
+
+        let seguridadActiva = true
+
+        async function cargarSeguridad() {
+            const d = await fetch('/api/seguridad').then(r => r.json())
+            seguridadActiva = d.requerirClave
+            document.getElementById('seg-activo').checked = d.requerirClave
+            document.getElementById('seg-actual-bloque').style.display = d.requerirClave ? '' : 'none'
+            document.getElementById('seg-actual').value = ''
+            document.getElementById('seg-nueva').value = ''
+            document.getElementById('estado-seguridad').innerHTML = d.requerirClave
+                ? '<div style="background:#d4edda;padding:15px;border-radius:8px;color:#155724"><strong>Contrasena activada</strong><br>El panel pide usuario y contrasena al entrar.</div>'
+                : '<div style="background:#fff3cd;padding:15px;border-radius:8px;color:#856404"><strong>Sin contrasena</strong><br>Cualquiera en tu red puede abrir este panel.</div>'
+        }
+
+        async function guardarSeguridad() {
+            const requerirClave = document.getElementById('seg-activo').checked
+            const claveActual = document.getElementById('seg-actual').value
+            const claveNueva = document.getElementById('seg-nueva').value
+            if (seguridadActiva && !claveActual) { alert('Escribe tu contrasena actual para guardar los cambios'); return }
+            if (!requerirClave && seguridadActiva && !confirm('Desactivar la contrasena? Cualquiera en tu red podra abrir el panel.')) return
+            const res = await fetch('/api/seguridad', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ requerirClave, claveActual, claveNueva })
+            })
+            const data = await res.json()
+            mostrarAlerta('alerta-seguridad', data.ok, data.mensaje)
+            if (data.ok) setTimeout(cargarSeguridad, 500)
+        }
+
+        function mostrarToast(ok, mensaje) {
+            const t = document.createElement('div')
+            t.className = 'toast ' + (ok ? 'ok' : 'error')
+            t.textContent = (ok ? '✓ ' : '✗ ') + mensaje
+            document.body.appendChild(t)
+            setTimeout(() => t.remove(), 4000)
+        }
+
         function mostrarAlerta(id, ok, mensaje) {
             const alerta = document.getElementById(id)
-            alerta.style.display = 'block'
-            alerta.className = 'alerta ' + (ok ? 'ok' : 'error')
-            alerta.textContent = mensaje
-            setTimeout(() => alerta.style.display = 'none', 4000)
+            if (alerta) {
+                alerta.style.display = 'block'
+                alerta.className = 'alerta ' + (ok ? 'ok' : 'error')
+                alerta.textContent = mensaje
+                setTimeout(() => alerta.style.display = 'none', 4000)
+            }
+            mostrarToast(ok, mensaje)
         }
+
+        // Si algo falla sin avisar (por ejemplo se cayo el panel), tambien se muestra
+        window.addEventListener('unhandledrejection', (e) => {
+            mostrarToast(false, 'Ocurrio un error: ' + (e.reason && e.reason.message ? e.reason.message : e.reason))
+        })
 
         cargarConfig()
         cargarInicio()

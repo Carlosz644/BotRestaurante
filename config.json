@@ -3,28 +3,71 @@
   "mensajeBienvenida": "Bienvenido, estamos para servirte.",
   "horarios": "Lunes a Viernes: 9am - 7pm\nSabados: 9am - 3pm",
   "horarioApertura": 9,
-  "horarioCierre": 23,
+  "horarioCierre": 24,
   "direccion": "Av. Principal #123, Col. Centro",
   "linkMaps": "https://maps.google.com",
   "telefonoAsesor": "449-123-4567",
   "intervaloCitas": 60,
   "intervaloMasivo": 3,
-  "delayRespuesta": 2,
+  "delayRespuesta": 5,
   "tiempoReset": 1,
-  "ubicacion": {
-    "lat": 21.8818,
-    "lng": -102.2916
-  },
   "catalogo": [
-    { "id": 1, "nombre": "Producto A", "precio": 5, "disponible": true },
-    { "id": 2, "nombre": "Producto B", "precio": 2, "disponible": true }
+    {
+      "id": 1,
+      "nombre": "Seguro a",
+      "precio": 0,
+      "disponible": false
+    },
+    {
+      "id": 2,
+      "nombre": "Producto B",
+      "precio": 0,
+      "disponible": true
+    }
   ],
   "menuPersonalizado": [
-    { "id": 1, "opcion": "1", "nombre": "Ver catalogo", "tipo": "catalogo", "respuesta": "" },
-    { "id": 2, "opcion": "2", "nombre": "Horarios", "tipo": "horarios", "respuesta": "" },
-    { "id": 3, "opcion": "3", "nombre": "Ubicacion", "tipo": "ubicacion", "respuesta": "" },
-    { "id": 4, "opcion": "4", "nombre": "Agendar cita", "tipo": "cita", "respuesta": "" },
-    { "id": 5, "opcion": "5", "nombre": "Cancelar cita", "tipo": "cancelar_cita", "respuesta": "" },
-    { "id": 6, "opcion": "6", "nombre": "Hablar con asesor", "tipo": "asesor", "respuesta": "" }
-  ]
+    {
+      "id": 1,
+      "opcion": "1",
+      "nombre": "Ver catalogo",
+      "tipo": "catalogo",
+      "respuesta": ""
+    },
+    {
+      "id": 2,
+      "opcion": "2",
+      "nombre": "Horarios",
+      "tipo": "horarios",
+      "respuesta": ""
+    },
+    {
+      "id": 3,
+      "opcion": "3",
+      "nombre": "Ubicacion",
+      "tipo": "ubicacion",
+      "respuesta": ""
+    },
+    {
+      "id": 4,
+      "opcion": "4",
+      "nombre": "Agendar cita",
+      "tipo": "cita",
+      "respuesta": ""
+    },
+    {
+      "id": 5,
+      "opcion": "5",
+      "nombre": "Cancelar cita",
+      "tipo": "cancelar_cita",
+      "respuesta": ""
+    },
+    {
+      "id": 6,
+      "opcion": "6",
+      "nombre": "Hablar con asesor",
+      "tipo": "asesor",
+      "respuesta": ""
+    }
+  ],
+  "cantidadMaxima": 99
 }
